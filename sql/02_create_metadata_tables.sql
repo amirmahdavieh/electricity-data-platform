@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS metadata.ingestion_runs (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    source_file TEXT NOT NULL,
+    ingested_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
