@@ -62,18 +62,3 @@ def parse_rows(rows):
     return parsed_rows
 
 
-if __name__ == "__main__":
-    from ingestion.csv_reader import read_csv
-    from ingestion.column_mappings import GENERATION_MAPPING
-
-    rows = read_csv(
-        "data/raw/Actual_generation_202611010000_202612010000_Hour.csv"
-    )
-
-    mapped_rows = map_columns(rows, GENERATION_MAPPING)
-
-    parsed_rows = parse_rows(mapped_rows)
-
-    for column, value in parsed_rows[0].items():
-        print(column, value, type(value))
-
