@@ -82,31 +82,3 @@ def load_rows(rows, table_name, source_file):
 
     return ingestion_id
 
-
-if __name__ == "__main__":
-    from pathlib import Path
-    from ingestion.csv_reader import read_csv
-    from ingestion.column_mappings import GENERATION_MAPPING
-    from ingestion.parser import map_columns, parse_rows
-    from ingestion.validator import validate_columns, validate_rows
-
-    file_path = "data/raw/Actual_generation_202611010000_202612010000_Hour.csv"
-
-    rows = read_csv(file_path)
-
-    validate_columns(rows, GENERATION_MAPPING)
-
-    mapped_rows = map_columns(rows, GENERATION_MAPPING)
-
-    parsed_rows = parse_rows(mapped_rows)
-
-    validate_rows(parsed_rows)
-
-    ingestion_id = load_rows(
-        parsed_rows,
-        "electricity_generation",
-        Path(file_path).name
-    )
-
-    print("Ingestion ID:", ingestion_id)
-    print("Processed rows:", len(parsed_rows))
