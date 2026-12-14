@@ -3,6 +3,8 @@ import os
 from pathlib import Path
 from minio import Minio
 from dotenv import load_dotenv
+from minio.error import S3Error
+from ingestion.checksum import calculate_checksum
 
 load_dotenv()
 
@@ -31,11 +33,47 @@ def verify_bucket():
     return bucket_name
 
 
-# Uploads a file directly from the local filesystem
+def get_object_info(object_name):
+
+    client = get_storage_client()
+    bucket_name = get_bucket_name()
+
+    try:
+        return client.stat_object(
+            bucket_name=bucket_name,
+            object_name=object_name
+        )
+
+    except S3Error as error:
+        if error.code == "NoSuchKey":
+            return None
+
+        raise
+
+
+# Uploads a local file to MinIO only if the object does not exist
+# or its SHA-256 checksum differs from the stored checksum
 def upload_file(file_path, object_name):
 
     if not Path(file_path).is_file():
         raise FileNotFoundError(f"File not found: {file_path}")
+
+    checksum = calculate_checksum(file_path)        # calculates the SHA-256 hash of the local CSV file
+
+    existing_object = get_object_info(object_name)
+
+    if existing_object is not None:
+        existing_checksum = existing_object.metadata.get(
+            "x-amz-meta-sha256"
+        )
+
+        if existing_checksum == checksum:
+            return {
+                "object_name": object_name,
+                "version_id": existing_object.version_id,
+                "checksum": checksum,
+                "uploaded": False
+            }
 
     client = get_storage_client()
     bucket_name = get_bucket_name()
@@ -44,10 +82,16 @@ def upload_file(file_path, object_name):
         bucket_name=bucket_name,
         object_name=object_name,
         file_path=str(file_path),
-        content_type="text/csv"     # Format of the stored object
+        content_type="text/csv",        # Format of the stored file
+        metadata={"sha256": checksum}   # Stores the file's SHA-256 checksum as custom metadata
     )
 
-    return result
+    return {
+        "object_name": result.object_name,
+        "version_id": result.version_id,
+        "checksum": checksum,
+        "uploaded": True
+    }
 
 
 def download_file(object_name, file_path, version_id=None):
@@ -72,25 +116,19 @@ def download_file(object_name, file_path, version_id=None):
 if __name__ == "__main__":
     verify_bucket()
 
-    generation_object = (
+    file_path = (
+        "data/raw/"
+        "Actual_generation_202611010000_202612010000_Hour.csv"
+    )
+
+    object_name = (
         "smard/generation/2026/11/"
         "Actual_generation_202611010000_202612010000_Hour.csv"
     )
 
-    prices_object = (
-        "smard/day_ahead_prices/2026/11/"
-        "Day-ahead_prices_202611010000_202612010000_Hour.csv"
-    )
+    result = upload_file(file_path, object_name)
 
-    download_file(
-        generation_object,
-        "data/downloaded/generation.csv"
-    )
-
-    download_file(
-        prices_object,
-        "data/downloaded/prices.csv"
-    )
-
-    print("Generation download successful")
-    print("Prices download successful")
+    print("Object:", result["object_name"])
+    print("Version ID:", result["version_id"])
+    print("Checksum:", result["checksum"])
+    print("Uploaded:", result["uploaded"])
