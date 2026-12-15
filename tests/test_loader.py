@@ -127,3 +127,56 @@ def test_empty_dataset(test_database):
         )
 
     assert count_records("metadata.ingestion_runs") == 0
+
+
+def test_storage_metadata(test_database):
+    start_time = datetime(
+        2026, 11, 1, tzinfo=timezone.utc
+    )
+
+    rows = [
+        {
+            "start_time": start_time,
+            "end_time": start_time + timedelta(hours=1),
+            "biomass_mwh": Decimal("1250.50")
+        }
+    ]
+
+    storage_info = {
+        "bucket_name": "electricity-raw-data",
+        "object_name": "smard/generation/test.csv",
+        "version_id": "test-version-123",
+        "checksum": "a" * 64,
+        "uploaded": True
+    }
+
+    ingestion_id = load_rows(
+        rows,
+        "electricity_generation",
+        "test.csv",
+        storage_info
+    )
+
+    with get_connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT
+                    storage_bucket,
+                    object_name,
+                    object_version_id,
+                    checksum_sha256
+                FROM metadata.ingestion_runs
+                WHERE id = %s
+                """,
+                (ingestion_id,)
+            )
+
+            result = cursor.fetchone()
+
+    assert result == (
+        "electricity-raw-data",
+        "smard/generation/test.csv",
+        "test-version-123",
+        "a" * 64
+    )

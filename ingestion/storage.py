@@ -58,7 +58,9 @@ def upload_file(file_path, object_name):
     if not Path(file_path).is_file():
         raise FileNotFoundError(f"File not found: {file_path}")
 
-    checksum = calculate_checksum(file_path)        # calculates the SHA-256 hash of the local CSV file
+    bucket_name = get_bucket_name()
+
+    checksum = calculate_checksum(file_path)        # Calculates the SHA-256 hash of the local CSV file
 
     existing_object = get_object_info(object_name)
 
@@ -69,6 +71,7 @@ def upload_file(file_path, object_name):
 
         if existing_checksum == checksum:
             return {
+                "bucket_name": bucket_name,
                 "object_name": object_name,
                 "version_id": existing_object.version_id,
                 "checksum": checksum,
@@ -76,7 +79,6 @@ def upload_file(file_path, object_name):
             }
 
     client = get_storage_client()
-    bucket_name = get_bucket_name()
 
     result = client.fput_object(
         bucket_name=bucket_name,
@@ -87,6 +89,7 @@ def upload_file(file_path, object_name):
     )
 
     return {
+        "bucket_name": bucket_name,
         "object_name": result.object_name,
         "version_id": result.version_id,
         "checksum": checksum,
@@ -113,6 +116,7 @@ def download_file(object_name, file_path, version_id=None):
 
     return result
 
+
 if __name__ == "__main__":
     verify_bucket()
 
@@ -128,6 +132,7 @@ if __name__ == "__main__":
 
     result = upload_file(file_path, object_name)
 
+    print("Bucket:", result["bucket_name"])
     print("Object:", result["object_name"])
     print("Version ID:", result["version_id"])
     print("Checksum:", result["checksum"])
