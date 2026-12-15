@@ -4,7 +4,7 @@ from pathlib import Path
 from minio import Minio
 from dotenv import load_dotenv
 from minio.error import S3Error
-from ingestion.checksum import calculate_checksum
+from ingestion.checksum import calculate_checksum, verify_checksum
 
 load_dotenv()
 
@@ -33,7 +33,7 @@ def verify_bucket():
     return bucket_name
 
 
-def get_object_info(object_name):
+def get_object_info(object_name, version_id=None):
 
     client = get_storage_client()
     bucket_name = get_bucket_name()
@@ -41,7 +41,8 @@ def get_object_info(object_name):
     try:
         return client.stat_object(
             bucket_name=bucket_name,
-            object_name=object_name
+            object_name=object_name,
+            version_id=version_id
         )
 
     except S3Error as error:
@@ -102,6 +103,20 @@ def download_file(object_name, file_path, version_id=None):
     client = get_storage_client()
     bucket_name = get_bucket_name()
 
+    object_info = get_object_info(object_name, version_id)
+
+    if object_info is None:
+        raise FileNotFoundError(f"Object not found: {object_name}")
+
+    expected_checksum = object_info.metadata.get(
+        "x-amz-meta-sha256"
+    )
+
+    if expected_checksum is None:
+        raise ValueError(f"Checksum metadata missing: {object_name}")
+
+    version_id = object_info.version_id
+
     Path(file_path).parent.mkdir(
         parents=True,
         exist_ok=True
@@ -114,26 +129,23 @@ def download_file(object_name, file_path, version_id=None):
         version_id=version_id
     )
 
+    verify_checksum(file_path, expected_checksum)
+
     return result
 
 
 if __name__ == "__main__":
-    verify_bucket()
 
-    file_path = (
-        "data/raw/"
-        "Actual_generation_202611010000_202612010000_Hour.csv"
-    )
+    verify_bucket()
 
     object_name = (
         "smard/generation/2026/11/"
         "Actual_generation_202611010000_202612010000_Hour.csv"
     )
 
-    result = upload_file(file_path, object_name)
+    file_path = "data/downloaded/generation.csv"
 
-    print("Bucket:", result["bucket_name"])
-    print("Object:", result["object_name"])
-    print("Version ID:", result["version_id"])
-    print("Checksum:", result["checksum"])
-    print("Uploaded:", result["uploaded"])
+    download_file(object_name, file_path)
+
+    print("Download successful")
+    print("Checksum verification successful")
