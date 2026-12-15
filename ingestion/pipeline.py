@@ -1,3 +1,5 @@
+import logging
+
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -7,11 +9,15 @@ from ingestion.parser import map_columns, parse_rows
 from ingestion.validator import validate_columns, validate_rows
 from ingestion.loader import load_rows
 from ingestion.storage import upload_file, download_file, verify_bucket
+from ingestion.logging_config import configure_logging
+
+
+logger = logging.getLogger(__name__)
 
 
 def ingest_file(file_path, table_name, column_mapping, storage_info=None):
 
-    print("Processing:", file_path)
+    logger.info("Processing: %s", file_path)
 
     rows = read_csv(file_path)
 
@@ -30,21 +36,23 @@ def ingest_file(file_path, table_name, column_mapping, storage_info=None):
         storage_info
     )
 
-    print("Ingestion ID:", ingestion_id)
-    print("Processed rows:", len(parsed_rows))
-    print("Ingestion completed successfully")
+    logger.info("Ingestion ID: %s", ingestion_id)
+    logger.info("Processed rows: %s", len(parsed_rows))
+    logger.info("Ingestion completed successfully")
 
     return ingestion_id
 
 
 def ingest_with_storage(file_path, object_name, table_name, column_mapping):
 
+    logger.info("Starting ingestion: %s", table_name)
+
     storage_info = upload_file(file_path, object_name)
 
-    print("Object:", storage_info["object_name"])
-    print("Version ID:", storage_info["version_id"])
-    print("Checksum:", storage_info["checksum"])
-    print("Uploaded:", storage_info["uploaded"])
+    logger.info("Object: %s", storage_info["object_name"])
+    logger.info("Version ID: %s", storage_info["version_id"])
+    logger.info("Checksum: %s", storage_info["checksum"])
+    logger.info("Uploaded: %s", storage_info["uploaded"])
 
     with TemporaryDirectory() as temp_dir:
 
@@ -63,26 +71,42 @@ def ingest_with_storage(file_path, object_name, table_name, column_mapping):
             storage_info
         )
 
+    logger.info("Temporary directory cleaned up")
+
     return ingestion_id
 
 
 def main():
 
-    verify_bucket()
+    configure_logging()
 
-    ingest_with_storage(
-        "data/raw/Actual_generation_202611010000_202612010000_Hour.csv",
-        "smard/generation/2026/11/Actual_generation_202611010000_202612010000_Hour.csv",
-        "electricity_generation",
-        GENERATION_MAPPING
-    )
+    logger.info("Starting electricity ingestion pipeline")
 
-    ingest_with_storage(
-        "data/raw/Day-ahead_prices_202611010000_202612010000_Hour.csv",
-        "smard/day_ahead_prices/2026/11/Day-ahead_prices_202611010000_202612010000_Hour.csv",
-        "day_ahead_prices",
-        PRICE_MAPPING
-    )
+    try:
+
+        verify_bucket()
+
+        ingest_with_storage(
+            "data/raw/Actual_generation_202611010000_202612010000_Hour.csv",
+            "smard/generation/2026/11/Actual_generation_202611010000_202612010000_Hour.csv",
+            "electricity_generation",
+            GENERATION_MAPPING
+        )
+
+        ingest_with_storage(
+            "data/raw/Day-ahead_prices_202611010000_202612010000_Hour.csv",
+            "smard/day_ahead_prices/2026/11/Day-ahead_prices_202611010000_202612010000_Hour.csv",
+            "day_ahead_prices",
+            PRICE_MAPPING
+        )
+
+    except Exception:
+
+        logger.exception("Electricity ingestion pipeline failed")
+
+        raise
+
+    logger.info("Electricity ingestion pipeline completed successfully")
 
 
 if __name__ == "__main__":

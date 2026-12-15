@@ -1,6 +1,7 @@
 import pytest
-
 from ingestion.database import get_connection
+from uuid import uuid4
+from ingestion.storage import get_storage_client, get_bucket_name
 
 
 @pytest.fixture
@@ -23,3 +24,37 @@ def test_database(monkeypatch):
             """)
 
     yield
+
+
+@pytest.fixture
+def test_storage(monkeypatch):
+
+    monkeypatch.setenv("MINIO_BUCKET", "electricity-test-data")
+
+    client = get_storage_client()
+    bucket_name = get_bucket_name()
+
+    if bucket_name != "electricity-test-data":
+        raise RuntimeError("Incorrect test bucket")
+
+    if not client.bucket_exists(bucket_name):
+        raise RuntimeError("Test bucket does not exist")
+
+    prefix = f"tests/{uuid4()}/"
+
+    yield prefix
+
+    objects = client.list_objects(
+        bucket_name,
+        prefix=prefix,
+        recursive=True,
+        include_version=True
+    )
+
+    for obj in objects:
+
+        client.remove_object(
+            bucket_name,
+            obj.object_name,
+            version_id=obj.version_id
+        )

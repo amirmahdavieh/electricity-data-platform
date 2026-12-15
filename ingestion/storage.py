@@ -1,12 +1,16 @@
 import os
+import logging
 
 from pathlib import Path
 from minio import Minio
 from dotenv import load_dotenv
 from minio.error import S3Error
 from ingestion.checksum import calculate_checksum, verify_checksum
+from ingestion.logging_config import configure_logging
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 
 def get_storage_client():
@@ -29,6 +33,8 @@ def verify_bucket():
 
     if not client.bucket_exists(bucket_name):
         raise ValueError(f"Bucket does not exist: {bucket_name}")
+
+    logger.info("Bucket verified: %s", bucket_name)
 
     return bucket_name
 
@@ -71,6 +77,9 @@ def upload_file(file_path, object_name):
         )
 
         if existing_checksum == checksum:
+
+            logger.info("Upload skipped, checksum unchanged: %s", object_name)
+
             return {
                 "bucket_name": bucket_name,
                 "object_name": object_name,
@@ -88,6 +97,8 @@ def upload_file(file_path, object_name):
         content_type="text/csv",        # Format of the stored file
         metadata={"sha256": checksum}   # Stores the file's SHA-256 checksum as custom metadata
     )
+
+    logger.info("Object uploaded successfully: %s", object_name)
 
     return {
         "bucket_name": bucket_name,
@@ -122,6 +133,8 @@ def download_file(object_name, file_path, version_id=None):
         exist_ok=True
     )
 
+    logger.info("Downloading object: %s", object_name)
+
     result = client.fget_object(
         bucket_name=bucket_name,
         object_name=object_name,
@@ -131,10 +144,14 @@ def download_file(object_name, file_path, version_id=None):
 
     verify_checksum(file_path, expected_checksum)
 
+    logger.info("Checksum verification successful: %s", object_name)
+
     return result
 
 
 if __name__ == "__main__":
+
+    configure_logging()
 
     verify_bucket()
 
@@ -147,5 +164,4 @@ if __name__ == "__main__":
 
     download_file(object_name, file_path)
 
-    print("Download successful")
-    print("Checksum verification successful")
+    logger.info("Download successful")
