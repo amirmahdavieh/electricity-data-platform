@@ -100,5 +100,14 @@ def load_rows(rows, table_name, source_file, storage_info=None):
                 ingestion_id
             )
 
+            cursor.execute(
+                """
+                UPDATE metadata.ingestion_runs
+                SET loaded_row_count = %s
+                WHERE id = %s
+                """,
+                (len(rows), ingestion_id)
+            )
+
     return ingestion_id
 

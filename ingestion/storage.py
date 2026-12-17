@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from minio.error import S3Error
 from ingestion.checksum import calculate_checksum, verify_checksum
 from ingestion.logging_config import configure_logging
+from ingestion.minio_access import project_client
 
 load_dotenv()
 
@@ -14,12 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 def get_storage_client():
-    return Minio(
-        endpoint=os.environ["MINIO_ENDPOINT"],
-        access_key=os.environ["MINIO_ROOT_USER"],
-        secret_key=os.environ["MINIO_ROOT_PASSWORD"],
-        secure=False
-    )
+    return project_client()
 
 
 def get_bucket_name():

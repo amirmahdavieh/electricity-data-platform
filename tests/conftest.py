@@ -29,6 +29,7 @@ def test_database(monkeypatch):
 @pytest.fixture
 def test_storage(monkeypatch):
 
+    monkeypatch.setenv("MINIO_ROLE", "test")
     monkeypatch.setenv("MINIO_BUCKET", "electricity-test-data")
 
     client = get_storage_client()

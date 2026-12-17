@@ -10,6 +10,7 @@ from ingestion.validator import validate_columns, validate_rows
 from ingestion.loader import load_rows
 from ingestion.storage import upload_file, download_file, verify_bucket
 from ingestion.logging_config import configure_logging
+from ingestion.idempotency import is_version_ingested
 
 
 logger = logging.getLogger(__name__)
@@ -53,6 +54,15 @@ def ingest_with_storage(file_path, object_name, table_name, column_mapping):
     logger.info("Version ID: %s", storage_info["version_id"])
     logger.info("Checksum: %s", storage_info["checksum"])
     logger.info("Uploaded: %s", storage_info["uploaded"])
+
+    if is_version_ingested(table_name, storage_info):
+
+        logger.info(
+            "Ingestion skipped, object version already loaded: %s",
+            object_name
+        )
+
+        return None
 
     with TemporaryDirectory() as temp_dir:
 
