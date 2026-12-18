@@ -11,6 +11,7 @@ from ingestion.loader import load_rows
 from ingestion.storage import upload_file, download_file, verify_bucket
 from ingestion.logging_config import configure_logging
 from ingestion.idempotency import is_version_ingested
+from ingestion.locking import ingestion_lock
 
 
 logger = logging.getLogger(__name__)
@@ -46,44 +47,49 @@ def ingest_file(file_path, table_name, column_mapping, storage_info=None):
 
 def ingest_with_storage(file_path, object_name, table_name, column_mapping):
 
-    logger.info("Starting ingestion: %s", table_name)
+    logger.info("Waiting for ingestion lock: %s", table_name)
 
-    storage_info = upload_file(file_path, object_name)
+    with ingestion_lock(table_name):
 
-    logger.info("Object: %s", storage_info["object_name"])
-    logger.info("Version ID: %s", storage_info["version_id"])
-    logger.info("Checksum: %s", storage_info["checksum"])
-    logger.info("Uploaded: %s", storage_info["uploaded"])
+        logger.info("Ingestion lock acquired: %s", table_name)
+        logger.info("Starting ingestion: %s", table_name)
 
-    if is_version_ingested(table_name, storage_info):
+        storage_info = upload_file(file_path, object_name)
 
-        logger.info(
-            "Ingestion skipped, object version already loaded: %s",
-            object_name
-        )
+        logger.info("Object: %s", storage_info["object_name"])
+        logger.info("Version ID: %s", storage_info["version_id"])
+        logger.info("Checksum: %s", storage_info["checksum"])
+        logger.info("Uploaded: %s", storage_info["uploaded"])
 
-        return None
+        if is_version_ingested(table_name, storage_info):
 
-    with TemporaryDirectory() as temp_dir:
+            logger.info(
+                "Ingestion skipped, object version already loaded: %s",
+                object_name
+            )
 
-        downloaded_file = Path(temp_dir) / Path(file_path).name
+            return None
 
-        download_file(
-            storage_info["object_name"],
-            downloaded_file,
-            storage_info["version_id"]
-        )
+        with TemporaryDirectory() as temp_dir:
 
-        ingestion_id = ingest_file(
-            downloaded_file,
-            table_name,
-            column_mapping,
-            storage_info
-        )
+            downloaded_file = Path(temp_dir) / Path(file_path).name
 
-    logger.info("Temporary directory cleaned up")
+            download_file(
+                storage_info["object_name"],
+                downloaded_file,
+                storage_info["version_id"]
+            )
 
-    return ingestion_id
+            ingestion_id = ingest_file(
+                downloaded_file,
+                table_name,
+                column_mapping,
+                storage_info
+            )
+
+        logger.info("Temporary directory cleaned up")
+
+        return ingestion_id
 
 
 def main():
