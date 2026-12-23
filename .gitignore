@@ -16,3 +16,4 @@ data/raw/*.csv
 minio.license
 
 data/downloaded/
+data/extracted/
