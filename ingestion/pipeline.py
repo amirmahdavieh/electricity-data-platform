@@ -12,12 +12,13 @@ from ingestion.storage import upload_file, download_file, verify_bucket
 from ingestion.logging_config import configure_logging
 from ingestion.idempotency import is_version_ingested
 from ingestion.locking import ingestion_lock
+from ingestion.hourly_coverage import validate_hourly_coverage
 
 
 logger = logging.getLogger(__name__)
 
 
-def ingest_file(file_path, table_name, column_mapping, storage_info=None):
+def ingest_file(file_path, table_name, column_mapping, storage_info=None, start_date=None, end_date=None):
 
     logger.info("Processing: %s", file_path)
 
@@ -27,9 +28,21 @@ def ingest_file(file_path, table_name, column_mapping, storage_info=None):
 
     mapped_rows = map_columns(rows, column_mapping)
 
-    parsed_rows = parse_rows(mapped_rows)
+    parsed_rows = parse_rows(
+        mapped_rows,
+        start_date,
+        end_date
+    )
 
     validate_rows(parsed_rows)
+
+    if start_date is not None:
+
+        validate_hourly_coverage(
+            parsed_rows,
+            start_date,
+            end_date
+        )
 
     ingestion_id = load_rows(
         parsed_rows,
@@ -45,7 +58,7 @@ def ingest_file(file_path, table_name, column_mapping, storage_info=None):
     return ingestion_id
 
 
-def ingest_with_storage(file_path, object_name, table_name, column_mapping):
+def ingest_with_storage(file_path, object_name, table_name, column_mapping, start_date=None, end_date=None):
 
     logger.info("Waiting for ingestion lock: %s", table_name)
 
@@ -84,7 +97,9 @@ def ingest_with_storage(file_path, object_name, table_name, column_mapping):
                 downloaded_file,
                 table_name,
                 column_mapping,
-                storage_info
+                storage_info,
+                start_date,
+                end_date
             )
 
         logger.info("Temporary directory cleaned up")
@@ -106,14 +121,18 @@ def main():
             "data/raw/Actual_generation_202611010000_202612010000_Hour.csv",
             "smard/generation/2026/11/Actual_generation_202611010000_202612010000_Hour.csv",
             "electricity_generation",
-            GENERATION_MAPPING
+            GENERATION_MAPPING,
+            "2026-11-01",
+            "2026-12-01"
         )
 
         ingest_with_storage(
             "data/raw/Day-ahead_prices_202611010000_202612010000_Hour.csv",
             "smard/day_ahead_prices/2026/11/Day-ahead_prices_202611010000_202612010000_Hour.csv",
             "day_ahead_prices",
-            PRICE_MAPPING
+            PRICE_MAPPING,
+            "2026-11-01",
+            "2026-12-01"
         )
 
     except Exception:
@@ -123,7 +142,3 @@ def main():
         raise
 
     logger.info("Electricity ingestion pipeline completed successfully")
-
-
-if __name__ == "__main__":
-    main()
