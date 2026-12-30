@@ -38,16 +38,6 @@ def get_month_range(year, month):
     if end_date > today:
         raise ValueError("Only completed months can be processed")
 
-    expected_hours = (end_date - start_date).days * 24
-
-    actual_hours = (
-        to_timestamp(end_date.isoformat())
-        - to_timestamp(start_date.isoformat())
-    ) // 3600000
-
-    if actual_hours != expected_hours:
-        raise ValueError("DST transition months are not supported yet")
-
     return start_date, end_date
 
 
@@ -83,7 +73,9 @@ def run_month(year, month):
             generation_file,
             f"smard/generation/{month_path}/{generation_filename}",
             "electricity_generation",
-            GENERATION_MAPPING
+            GENERATION_MAPPING,
+            start_date.isoformat(),
+            end_date.isoformat()
         )
 
         price_file = download_csv(
@@ -97,7 +89,9 @@ def run_month(year, month):
             price_file,
             f"smard/day_ahead_prices/{month_path}/{price_filename}",
             "day_ahead_prices",
-            PRICE_MAPPING
+            PRICE_MAPPING,
+            start_date.isoformat(),
+            end_date.isoformat()
         )
 
     logger.info("Temporary extraction directory cleaned up")
